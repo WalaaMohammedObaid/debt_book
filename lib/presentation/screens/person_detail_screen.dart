@@ -5,19 +5,27 @@ import '../view_models/person_detail_view_model.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/common_widgets.dart';
 
-class PersonDetailScreen extends ConsumerWidget {
+class PersonDetailScreen extends ConsumerStatefulWidget {
   final int personId;
   const PersonDetailScreen({super.key, required this.personId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(personDetailViewModelProvider(personId));
-    final vm = ref.read(personDetailViewModelProvider(personId).notifier);
+  ConsumerState<PersonDetailScreen> createState() => _PersonDetailScreenState();
+}
+
+class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
+  bool _settling = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = personDetailViewModelProvider(widget.personId);
+    final state = ref.watch(provider);
+    final vm = ref.read(provider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: Text(state.valueOrNull?.person.name ?? '')),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _addTransaction(context, vm),
+        onPressed: _settling ? null : () => _addTransaction(context, vm),
         child: const Icon(Icons.add),
       ),
       body: state.when(
@@ -35,7 +43,7 @@ class PersonDetailScreen extends ConsumerWidget {
                 const Spacer(),
                 if (details.balance != 0)
                   OutlinedButton.icon(
-                    onPressed: () => _run(context, vm.settle()),
+                    onPressed: _settling ? null : () => _confirmSettlement(vm),
                     icon: const Icon(Icons.done_all),
                     label: const Text('تسوية'),
                   ),
@@ -55,6 +63,36 @@ class PersonDetailScreen extends ConsumerWidget {
         ]),
       ),
     );
+  }
+
+  Future<void> _confirmSettlement(PersonDetailViewModel vm) async {
+    if (_settling) return;
+    setState(() => _settling = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تسوية الدين'),
+          content: const Text(
+            'هل تريد تسوية الرصيد بالكامل؟ سيتم الاحتفاظ بسجل العمليات.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('تأكيد التسوية'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await _run(context, vm.settle());
+    } finally {
+      if (mounted) setState(() => _settling = false);
+    }
   }
 
   Future<void> _addTransaction(
