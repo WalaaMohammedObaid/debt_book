@@ -8,6 +8,8 @@ import 'people_view_model.dart';
 
 class PersonDetailViewModel
     extends AutoDisposeFamilyAsyncNotifier<PersonDetails, int> {
+  bool _busy = false;
+
   @override
   Future<PersonDetails> build(int personId) =>
       ref.read(getPersonDetailsProvider)(personId);
@@ -28,7 +30,19 @@ class PersonDetailViewModel
         )));
   }
 
-  Future<String?> settle() => _run(() => ref.read(settleDebtProvider)(arg));
+  Future<String?> settle() async {
+    if (_busy) return 'تجري عملية التسوية بالفعل';
+    _busy = true;
+    final link = ref.keepAlive();
+    try {
+      return await _run(() => ref.read(settleDebtProvider)(arg));
+    } catch (_) {
+      return 'تعذّرت تسوية الدين. حاول مرة أخرى';
+    } finally {
+      _busy = false;
+      link.close();
+    }
+  }
 
   Future<String?> _run(Future<void> Function() action) async {
     try {
